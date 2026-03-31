@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DDoS Shield — Attack Detection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<div class="wrap">
+
+  <!-- ── Header ── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡</div>
+      DDoS Shield
+    </div>
+    <span class="badge">CTFS-MAD v1.0</span>
+  </header>
+
+  <!-- ── Hero ── -->
+  <div class="hero">
+    <div class="algo-tag">⚡ CTFS-MAD Algorithm &nbsp;·&nbsp; Dual Decision Tree</div>
+    <h1>DDoS Attack<br/>Detection Engine</h1>
+    <p>Upload your network flow dataset. The CTFS-MAD algorithm automatically
+       selects the 9 most discriminative features and classifies every flow in seconds.</p>
+  </div>
+
+  <!-- ── Large-dataset info banner ── -->
+  <div class="info-banner">
+    <span class="info-icon">ℹ️</span>
+    <span>
+      <strong>Large dataset support:</strong>
+      CSV files are streamed in chunks for low memory usage.
+      Decision trees train on a stratified sample of up to 50 000 rows for speed,
+      then classify the full dataset automatically.
+    </span>
+  </div>
+
+  <!-- ── Upload ── -->
+  <div class="upload-zone" id="dropzone">
+    <input type="file" id="file-input" accept=".csv"/>
+    <div class="upload-icon">📂</div>
+    <h3>Drop your CSV dataset here</h3>
+    <p id="file-status">or click to browse · supports files up to 500 MB</p>
+  </div>
+
+  <!-- ── Settings ── -->
+  <div class="settings">
+    <div class="setting-card">
+      <label>Features to select (K)</label>
+      <div class="range-val" id="k-val">9</div>
+      <input type="range" id="k-input" min="5" max="20" value="9"
+             oninput="document.getElementById('k-val').textContent=this.value"/>
+    </div>
+    <div class="setting-card">
+      <label>Normal class label</label>
+      <input type="text" id="normal-label" value="normal" placeholder="normal" class="text-input"/>
+    </div>
+    <div class="setting-card">
+      <label>Target column name</label>
+      <input type="text" id="target-col" value="label" placeholder="label" class="text-input"/>
+    </div>
+  </div>
+
+  <!-- ── Run button ── -->
+  <button class="run-btn" id="run-btn" onclick="runDetection()" disabled>
+    <div class="btn-shine"></div>
+    🚀 &nbsp; Run CTFS-MAD Detection
+  </button>
+
+  <!-- ── Progress ── -->
+  <div id="progress-section">
+    <div class="progress-label" id="prog-label">Initialising…</div>
+    <div class="progress-bar"><div class="progress-fill" id="prog-fill"></div></div>
+    <div class="step-log" id="step-log"></div>
+  </div>
+
+  <!-- ── Results ── -->
+  <div id="results">
+
+    <div class="section-title">Overview</div>
+    <div class="stat-grid">
+      <div class="stat-card blue">
+        <div class="stat-label">Total Flows</div>
+        <div class="stat-value" id="s-total">—</div>
+        <div class="stat-sub">rows processed</div>
+      </div>
+      <div class="stat-card red">
+        <div class="stat-label">Attacks Found</div>
+        <div class="stat-value" id="s-attacks">—</div>
+        <div class="stat-sub" id="s-attacks-pct">—</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-label">Normal Traffic</div>
+        <div class="stat-value" id="s-normal">—</div>
+        <div class="stat-sub" id="s-normal-pct">—</div>
+      </div>
+      <div class="stat-card purple">
+        <div class="stat-label">Attack Types</div>
+        <div class="stat-value" id="s-types">—</div>
+        <div class="stat-sub">unique categories</div>
+      </div>
+    </div>
+
+    <div class="section-title">Model Performance</div>
+    <div class="two-col">
+      <div class="panel">
+        <h3>Accuracy Meters</h3>
+        <div class="acc-grid">
+          <div class="acc-card">
+            <div class="acc-ring">
+              <svg width="100" height="100" viewBox="0 0 100 100">
+                <circle class="ring-bg" cx="50" cy="50" r="42"/>
+                <circle class="ring-fill" id="ring-bin" cx="50" cy="50" r="42"
+                        stroke="var(--accent)" stroke-dasharray="263.9" stroke-dashoffset="263.9"/>
+              </svg>
+              <div class="ring-text" id="ring-bin-val" style="color:var(--accent)">0%</div>
+            </div>
+            <div class="acc-label">Binary Detection<br/>(Normal vs Attack)</div>
+          </div>
+          <div class="acc-card">
+            <div class="acc-ring">
+              <svg width="100" height="100" viewBox="0 0 100 100">
+                <circle class="ring-bg" cx="50" cy="50" r="42"/>
+                <circle class="ring-fill" id="ring-type" cx="50" cy="50" r="42"
+                        stroke="#a78bfa" stroke-dasharray="263.9" stroke-dashoffset="263.9"/>
+              </svg>
+              <div class="ring-text" id="ring-type-val" style="color:#a78bfa">0%</div>
+            </div>
+            <div class="acc-label">Attack Type<br/>(Multi-class)</div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Execution Times</h3>
+        <div class="timing-grid">
+          <div class="timing-item"><div class="timing-val" id="t-fs">—</div><div class="timing-lbl">Feature Selection</div></div>
+          <div class="timing-item"><div class="timing-val" id="t-train">—</div><div class="timing-lbl">Training</div></div>
+          <div class="timing-item"><div class="timing-val" id="t-pred">—</div><div class="timing-lbl">Prediction</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title">Analysis</div>
+    <div class="two-col">
+      <div class="panel">
+        <h3>🔬 CTFS-MAD Selected Features</h3>
+        <div class="feature-list" id="feature-list"></div>
+      </div>
+      <div class="panel">
+        <h3>💥 Attack Type Breakdown</h3>
+        <div class="attack-list" id="attack-list"></div>
+      </div>
+    </div>
+
+    <div class="section-title">Confusion Matrix (Binary)</div>
+    <div class="panel full-panel">
+      <div class="cm-wrap" id="cm-wrap"></div>
+    </div>
+
+    <div class="section-title">Sample Predictions (first 50 rows)</div>
+    <div class="panel full-panel">
+      <div class="table-wrap">
+        <table id="pred-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Binary Result</th><th>Attack Type</th>
+              <th>Confidence</th><th>True Label</th>
+            </tr>
+          </thead>
+          <tbody id="pred-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+</div><!-- /wrap -->
+
+<!-- Scripts loaded in order -->
+<script src="ctfs_mad.js"></script>
+<script src="decision_tree.js"></script>
+<script src="ui.js"></script>
+
+</body>
+</html>
